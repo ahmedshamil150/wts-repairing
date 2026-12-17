@@ -11,7 +11,6 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(profileProvider);
-    final auth = ref.read(authControllerProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('My profile')),
       body: profile.when(
@@ -112,7 +111,7 @@ class ProfileScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: () => auth.signOut(),
+                  onPressed: () => ref.read(authControllerProvider).signOut(),
                   icon: const Icon(Icons.logout),
                   label: const Text('Log out'),
                 ),

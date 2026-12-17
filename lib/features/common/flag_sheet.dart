@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/layout.dart';
 import '../data/data.dart';
 
-/// The colors an admin can pick from when flagging something.
+/// The colors a member can pick from when flagging a repair.
 const kFlagColors = <String>[
   '#E53935', // red
   '#FB8C00', // orange
@@ -163,11 +163,10 @@ class BoxFlagDot extends ConsumerWidget {
   }
 }
 
-/// Opens the flag sheet for one target — an inventory item, a movement
-/// row (or its whole send when the target also carries a group_ref), or
-/// a repair job. Lists the flags already on it (each removable), and
-/// adds another from the saved library or a custom color + detail.
-/// Admins only (hidden here, enforced by RLS).
+/// Opens the flag sheet for one target — a repair job. Lists the flags
+/// already on it (each removable), and adds another from the saved
+/// library or a custom color + detail. Repair flags are open to every
+/// member (enforced by RLS 0038).
 Future<void> showFlagSheet(
   BuildContext context,
   WidgetRef ref, {

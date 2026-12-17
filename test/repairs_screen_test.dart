@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:repair_management/core/theme.dart';
+import 'package:repair_management/features/auth/auth_controller.dart';
 import 'package:repair_management/features/data/data.dart';
 import 'package:repair_management/features/repairs/repairs_screen.dart';
 
@@ -26,6 +27,13 @@ Map<String, dynamic> _job(
       'received_at': receivedAt,
       'returned_at': returnedAt,
       'customer_contact': '0300-1234567',
+      'delivered_by': 'Ali',
+      'accessories_received': 'Probe + power cable',
+      'condition_on_arrival': 'Powers on',
+      'problem_description': 'No image',
+      'repair_notes': 'Replaced board',
+      'return_notes': 'Tested at pickup',
+      'collected_by': 'Customer',
       'customers': {'name': customer},
       'estimated_cost': estimatedCost,
       'final_cost': finalCost,
@@ -38,6 +46,7 @@ Map<String, dynamic> _job(
           'name_model': model,
           'serial_number': 'SN-$id',
           'quantity': 1,
+          'notes': 'Main unit',
         },
       ],
     };
@@ -48,7 +57,7 @@ final _jobs = [
     2,
     jobNumber: 'JOB-2',
     customer: 'Bilal Diagnostics',
-    status: 'In repair',
+    status: 'In Progress',
     model: 'SonoSite M-Turbo with a very long model name for wrapping',
   ),
   _job(
@@ -63,15 +72,33 @@ final _jobs = [
   ),
 ];
 
-Widget _app() {
+const _viewerProfile = <String, dynamic>{
+  'id': 'viewer-1',
+  'username': 'viewer1',
+  'display_name': 'Viewer One',
+  'role': 'viewer',
+  'created_at': '2026-01-01T10:00:00',
+};
+
+Widget _app({Widget? home}) {
   return ProviderScope(
     overrides: [
       repairsProvider.overrideWith((ref) async => _jobs),
       flagsProvider.overrideWith((ref) async => const <Map<String, dynamic>>[]),
+      flagDefsProvider
+          .overrideWith((ref) async => const <Map<String, dynamic>>[]),
+      profileProvider.overrideWith((ref) async => _viewerProfile),
+      customersProvider
+          .overrideWith((ref) async => const <Map<String, dynamic>>[]),
+      productsProvider
+          .overrideWith((ref) async => const <Map<String, dynamic>>[]),
+      allItemsProvider.overrideWith((ref) async => const <InventoryItem>[]),
+      missingItemKeysProvider
+          .overrideWith((ref) async => const <String>{}),
     ],
     child: MaterialApp(
       theme: buildAppTheme(Brightness.light),
-      home: const Scaffold(body: RepairsScreen()),
+      home: Scaffold(body: home ?? const RepairsScreen()),
     ),
   );
 }
@@ -142,43 +169,116 @@ void main() {
     expect(find.text('Apply filters'), findsNothing);
   });
 
-  testWidgets('new repair form opens with roomy sections', (tester) async {
+  testWidgets('new repair form has separate tabs for every section',
+      (tester) async {
     await pumpScreen(tester);
     await tester.tap(find.byTooltip('New repair'));
     await _pumpFrames(tester);
 
+    expect(find.text('New repair'), findsWidgets);
+    expect(find.text('Customer'), findsOneWidget);
+    expect(find.text('Problem'), findsOneWidget);
+    expect(find.text('Items'), findsOneWidget);
+    expect(find.text('Money'), findsOneWidget);
+    expect(find.text('Return'), findsOneWidget);
     expect(find.text('Who sent it'), findsWidgets);
-    expect(find.text('From our stock'), findsOneWidget);
-    expect(find.text('Outside item'), findsOneWidget);
     expect(find.text('Save repair'), findsOneWidget);
 
-    await tester.tap(find.text('Cancel').last);
+    await tester.tap(find.text('Items'));
+    await _pumpFrames(tester);
+    expect(find.text('From our stock'), findsOneWidget);
+    expect(find.text('Outside item'), findsOneWidget);
+
+    await tester.tap(find.text('Money'));
+    await _pumpFrames(tester);
+    expect(find.text('Estimated cost (optional)'), findsOneWidget);
+    expect(find.text('Final cost (optional)'), findsOneWidget);
+    expect(find.text('Money received (optional)'), findsOneWidget);
+
+    await tester.tap(find.text('Return'));
+    await _pumpFrames(tester);
+    expect(find.text('Return details'), findsOneWidget);
+    expect(find.text('Collected by (optional)'), findsOneWidget);
+    expect(find.text('Return notes (optional)'), findsOneWidget);
+
+    await tester.pageBack();
     await _pumpFrames(tester);
     expect(find.text('Save repair'), findsNothing);
   });
 
   testWidgets('the card carries the money of the repair', (tester) async {
     await pumpScreen(tester);
-    // the agreed charge and what was taken show on the returned job
     expect(find.text('Cost 20000'), findsOneWidget);
     expect(find.text('Received 15000'), findsOneWidget);
-    // an open job shows its estimate until a final cost is agreed
     expect(find.text('Est. 5000'), findsOneWidget);
-
-    await tester.tap(find.text('JOB-3'));
-    await _pumpFrames(tester);
-    expect(find.text('Money received'), findsOneWidget);
-    expect(find.text('15000 — received by Ahmed'), findsOneWidget);
   });
 
-  testWidgets('details sheet opens from a job', (tester) async {
+  testWidgets('detail screen has tabs for overview, items, money and flags',
+      (tester) async {
+    await pumpScreen(tester);
+    await tester.tap(find.text('JOB-3'));
+    await _pumpFrames(tester);
+
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Items'), findsOneWidget);
+    expect(find.text('Money'), findsOneWidget);
+    expect(find.text('Flags'), findsOneWidget);
+    expect(find.text('Customer & dates'), findsOneWidget);
+    expect(find.text('Handed back'), findsOneWidget);
+    expect(find.text('Ali Traders'), findsNothing);
+
+    await tester.tap(find.text('Money'));
+    await _pumpFrames(tester);
+    expect(find.text('Payment summary'), findsOneWidget);
+    expect(find.text('15000'), findsOneWidget);
+    expect(find.text('Ahmed'), findsOneWidget);
+    expect(find.text('Outstanding'), findsOneWidget);
+  });
+
+  testWidgets('a viewer can edit, send back and flag a repair', (tester) async {
     await pumpScreen(tester);
     await tester.tap(find.text('JOB-1'));
     await _pumpFrames(tester);
 
-    expect(find.text('Customer & dates'), findsOneWidget);
-    expect(find.text('Items (1)'), findsOneWidget);
     expect(find.text('Edit job'), findsOneWidget);
-    expect(find.text('Repaired — send it back'), findsOneWidget);
+    expect(find.text('Send back'), findsOneWidget);
+
+    await tester.tap(find.text('Flags'));
+    await _pumpFrames(tester);
+    expect(find.text('Flag this repair'), findsOneWidget);
+    await tester.tap(find.text('Flag this repair'));
+    await _pumpFrames(tester);
+    expect(find.text('Flag this case'), findsOneWidget);
+    expect(find.text('Add flag'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await _pumpFrames(tester);
+
+    await tester.tap(find.text('Overview'));
+    await _pumpFrames(tester);
+    await tester.tap(find.text('Edit job'));
+    await _pumpFrames(tester);
+
+    expect(find.text('Edit JOB-1'), findsOneWidget);
+    expect(find.text('Customer'), findsOneWidget);
+    expect(find.text('Problem'), findsOneWidget);
+    expect(find.text('Items'), findsOneWidget);
+    expect(find.text('Money'), findsOneWidget);
+    expect(find.text('Return'), findsOneWidget);
+
+    await tester.tap(find.text('Problem'));
+    await _pumpFrames(tester);
+    expect(find.text('Status'), findsWidgets);
+    expect(find.text('Problem (optional)'), findsOneWidget);
+    expect(find.text('Accessories received (optional)'), findsOneWidget);
+    expect(find.text('Condition on arrival (optional)'), findsOneWidget);
+    expect(find.text('What was checked / repaired (optional)'), findsOneWidget);
+
+    await tester.tap(find.text('Items'));
+    await _pumpFrames(tester);
+    expect(find.text('Item type'), findsOneWidget);
+    expect(find.text('Model *'), findsOneWidget);
+    expect(find.text('Serial number (optional)'), findsOneWidget);
+    expect(find.text('Quantity'), findsOneWidget);
+    expect(find.text('Item notes (optional)'), findsOneWidget);
   });
 }

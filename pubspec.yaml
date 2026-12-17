@@ -1,5 +1,5 @@
 name: repair_management
-description: "WTS — ultrasound repair jobs."
+description: "WTS Repairs - ultrasound repair jobs."
 publish_to: 'none'
 
 version: 1.0.0+1

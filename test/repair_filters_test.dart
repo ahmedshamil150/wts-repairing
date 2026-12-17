@@ -33,6 +33,7 @@ Map<String, dynamic> _job(
 RepairFilter _filter({
   String query = '',
   String state = 'All',
+  String status = 'All',
   String itemType = 'All',
   String money = 'All',
   String dateFrom = '',
@@ -42,6 +43,7 @@ RepairFilter _filter({
     (
       query: query,
       state: state,
+      status: status,
       itemType: itemType,
       money: money,
       dateFrom: dateFrom,
@@ -52,7 +54,10 @@ RepairFilter _filter({
 void main() {
   final jobs = [
     _job(1, status: 'Received', customer: 'Ali', jobNumber: 'JOB-1'),
-    _job(2, status: 'In repair', customer: 'Bilal', jobNumber: 'JOB-2'),
+    _job(2,
+        status: 'In Progress',
+        customer: 'Bilal',
+        jobNumber: 'JOB-2'),
     _job(3,
         status: 'Returned',
         customer: 'Chand',
@@ -189,12 +194,36 @@ void main() {
       repairFilterCount(_filter(
         query: 'ignored by the count',
         state: 'In repair',
+        status: 'In Progress',
         itemType: 'probe',
         money: 'Received',
         dateFrom: '01-01-2026',
         dateTo: '31-01-2026',
         flaggedOnly: true,
       )),
+      7,
+    );
+  });
+
+  test('exact status narrows to one status including the newer states', () {
+    final rows = [
+      _job(40, status: 'Received'),
+      _job(41, status: 'In Progress'),
+      _job(42, status: 'Awaiting Parts'),
+      _job(43, status: 'Ready'),
+      _job(44, status: 'Returned'),
+      _job(45, status: 'Cancelled'),
+    ];
+    for (var i = 0; i < rows.length; i++) {
+      final status = '${rows[i]['status']}';
+      expect(
+        filterRepairJobs(rows, filter: _filter(status: status))
+            .map((job) => job['id']),
+        [40 + i],
+      );
+    }
+    expect(
+      filterRepairJobs(rows, filter: _filter(status: 'All')).length,
       6,
     );
   });

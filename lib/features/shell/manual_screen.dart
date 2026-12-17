@@ -13,28 +13,45 @@ class ManualScreen extends StatelessWidget {
       title: 'Signing in',
       lines: [
         'Use the username given to you and its password.',
-        'Admins can edit everything. Every member can record and update repairs.',
+        'Every team member, viewer or administrator, can add, edit, flag, '
+            'send back and delete repairs.',
         'Ask an admin to reset a forgotten password.',
+      ],
+    ),
+    (
+      icon: Icons.dashboard_outlined,
+      title: 'The five tabs',
+      lines: [
+        'Overview: repair counts by status, money totals and recent jobs.',
+        'Repairs: search, filter and open every repair job.',
+        'Money: estimated, final, received and outstanding totals.',
+        'Flags: flagged repairs and the saved flag library.',
+        'More: profile, manual, dark mode and log out.',
       ],
     ),
     (
       icon: Icons.build_outlined,
       title: 'Repairs',
       lines: [
-        'New repair: who sent it, the received date, the items and the problem.',
-        'Items come from our stock or are typed in from outside.',
-        'Choose a machine from stock and its probes come along automatically.',
-        'Status follows the job: received, in repair, returned.',
+        'New repair asks for who sent it, the received date, the items and '
+            'the problem across separate tabs.',
+        'Items come from our stock or are typed in from outside; each line '
+            'has a type, model, serial, quantity and notes.',
+        'The status can be Received, In Progress, Awaiting Parts, Ready, '
+            'Returned or Cancelled.',
+        'The repair screen has Overview, Items, Money and Flags tabs.',
         'Sending it back records the return date, who collected it and notes.',
-        'Money: estimated cost, final cost, money received and who received it.',
-        'Search and filter by state, item type, money, date or flagged jobs.',
+        'Money details: estimated cost, final cost, money received and who '
+            'received it.',
+        'Search and filter by state, status, item type, money, date or '
+            'flagged jobs.',
       ],
     ),
     (
       icon: Icons.flag_outlined,
       title: 'Flags',
       lines: [
-        'Admins flag a repair with a colour and an optional note.',
+        'Every member can flag a repair with a colour and an optional note.',
         'Saved flags from the library can be applied in one tap.',
         'The flag dot on a job shows it is flagged without opening it.',
       ],

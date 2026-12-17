@@ -69,8 +69,9 @@ final profileProvider = FutureProvider<Map<String, dynamic>?>(
   },
 );
 
-/// `true` only for admin accounts. Viewers are read-only everywhere except
-/// movements (see supabase/migrations/0003_roles_and_movements.sql).
+/// Whether an account has the administrator role. It only labels the
+/// profile: every member (viewer or admin) can change every repair,
+/// item, flag and money detail in this app.
 final isAdminProvider = Provider<bool>((ref) {
   final profile = ref.watch(profileProvider);
   return profile.maybeWhen(

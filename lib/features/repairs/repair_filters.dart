@@ -1,9 +1,10 @@
 /// The filters the repairs list applies. Every field is off at its
-/// default: state 'All', item type 'All', money 'All', no dates, no
-/// flags, no query.
+/// default: state 'All', exact status 'All', item type 'All', money 'All',
+/// no dates, no flags, no query.
 typedef RepairFilter = ({
   String query,
   String state, // All | In repair | Sent back | Cancelled
+  String status, // All | Received | In Progress | Awaiting Parts | Ready | Returned | Cancelled
   String itemType, // All | machine | probe | printer | other
   String money, // All | Received | Not received
   String dateFrom, // dd-MM-yyyy, '' = off
@@ -14,6 +15,7 @@ typedef RepairFilter = ({
 const defaultRepairFilter = (
   query: '',
   state: 'All',
+  status: 'All',
   itemType: 'All',
   money: 'All',
   dateFrom: '',
@@ -21,11 +23,12 @@ const defaultRepairFilter = (
   flaggedOnly: false,
 );
 
-/// How many sheet filters are on — the search box is counted separately
+/// How many sheet filters are on - the search box is counted separately
 /// by the screen.
 int repairFilterCount(RepairFilter filter) {
   var count = 0;
   if (filter.state != 'All') count++;
+  if (filter.status != 'All') count++;
   if (filter.itemType != 'All') count++;
   if (filter.money != 'All') count++;
   if (filter.dateFrom.trim().isNotEmpty) count++;
@@ -34,7 +37,7 @@ int repairFilterCount(RepairFilter filter) {
   return count;
 }
 
-/// A repair date as a day — received_at is stored dd-MM-yyyy but rows
+/// A repair date as a day - received_at is stored dd-MM-yyyy but rows
 /// imported or edited elsewhere may carry an ISO date.
 DateTime? repairDate(String? text) {
   final value = (text ?? '').trim();
@@ -74,6 +77,10 @@ Set<String> repairJobItemTypes(Map<String, dynamic> job) => {
 /// Everything a search should look through for one job.
 String repairJobSearchText(Map<String, dynamic> job) {
   final customer = (job['customers'] as Map?)?['name'] ?? '';
+  final actor = job['profiles'];
+  final enteredBy = actor is Map
+      ? '${actor['display_name'] ?? ''} ${actor['username'] ?? ''}'
+      : '';
   final parts = <String>[
     '${job['job_number'] ?? ''}',
     '$customer',
@@ -88,18 +95,22 @@ String repairJobSearchText(Map<String, dynamic> job) {
     '${job['return_notes'] ?? ''}',
     '${job['accessories_received'] ?? ''}',
     '${job['condition_on_arrival'] ?? ''}',
+    '${job['estimated_cost'] ?? ''}',
+    '${job['final_cost'] ?? ''}',
     '${job['money_received'] ?? ''}',
+    '${job['money_received_by'] ?? ''}',
+    enteredBy,
     for (final item in repairJobItems(job))
       '${item['name_model'] ?? ''} ${item['serial_number'] ?? ''} '
-          '${item['equipment_type'] ?? ''}',
+          '${item['equipment_type'] ?? ''} ${item['notes'] ?? ''}',
   ];
   return parts.join(' ').toLowerCase();
 }
 
 /// The repairs a filter leaves: free-text search, state (with us or sent
-/// back), the kind of item on the job, whether money came back, the
-/// received-date range (inclusive) and flagged jobs. [flaggedIds] holds
-/// the ids of jobs carrying a flag.
+/// back), exact status, the kind of item on the job, whether money came
+/// back, the received-date range (inclusive) and flagged jobs. [flaggedIds]
+/// holds the ids of jobs carrying a flag.
 List<Map<String, dynamic>> filterRepairJobs(
   List<Map<String, dynamic>> jobs, {
   RepairFilter filter = defaultRepairFilter,
@@ -113,6 +124,10 @@ List<Map<String, dynamic>> filterRepairJobs(
   return jobs.where((job) {
     if (filter.state != 'All' &&
         repairStateOf(job['status']) != filter.state) {
+      return false;
+    }
+
+    if (filter.status != 'All' && '${job['status'] ?? ''}' != filter.status) {
       return false;
     }
 

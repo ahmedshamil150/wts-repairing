@@ -6,13 +6,23 @@ are shared.
 
 ## Features
 
-- Repair jobs: who sent it, received date, items (from stock or typed in),
-  problem and status.
-- Send back: return date, who collected it, notes and money received.
-- Money: estimated cost, final cost, money received and who received it.
-- Flags: colour + note on a job, from the shared flag library.
-- Filters: state, item type, money, date range and flagged-only.
-- Search by customer, job number, model or serial.
+- Repair jobs: who sent it, received date, delivered by, contact, problem,
+  accessories, condition on arrival, repair notes, items (type, model,
+  serial, quantity, notes) and every status (Received, In Progress,
+  Awaiting Parts, Ready, Returned, Cancelled).
+- Send back: return date, who collected it, money received, who received
+  it, repair notes and return notes.
+- Money: estimated cost, final cost, money received and who received it,
+  with totals on the Money tab.
+- Flags: colour + note on a job from every member, using the shared flag
+  library or a custom flag.
+- Separate tabs in the app: Overview, Repairs, Money, Flags and More.
+- Separate tabs on a job: Overview, Items, Money and Flags; the new/edit
+  form has Customer, Problem, Items, Money and Return tabs.
+- Every signed-in member (viewer or administrator) can add, edit, send
+  back, flag and delete repairs and change every detail of a job.
+- Filters: state, exact status, item type, money, date range and
+  flagged-only. Search by customer, job number, model, serial or note.
 
 ## Setup
 

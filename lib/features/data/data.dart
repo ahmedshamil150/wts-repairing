@@ -1273,8 +1273,9 @@ Future<void> _updateSend(
 
 // ---------------------------------------------------------------------------
 // Flags: one colored dot (with an optional note) per flagged thing — an
-// inventory item, a single movement row or a whole send.
-// Only admins write them (RLS); everybody sees them.
+// inventory item, a single movement row, a whole send or a repair job.
+// Repair flags can be written by every member (RLS 0038); item/movement
+// flags stay admin-only (RLS 0019). Everybody sees them.
 // ---------------------------------------------------------------------------
 
 final flagsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
@@ -1697,6 +1698,88 @@ Future<void> refreshAll(WidgetRef ref) async {
   ]);
 }
 
+/// Every status a repair job can hold (mirrors repair_jobs.status CHECK).
+const kRepairStatuses = <String>[
+  'Received',
+  'In Progress',
+  'Awaiting Parts',
+  'Ready',
+  'Returned',
+  'Cancelled',
+];
+
+double _repairAmount(Object? raw) {
+  if (raw is num) return raw.toDouble();
+  return double.tryParse('${raw ?? ''}'.trim()) ?? 0;
+}
+
+/// True when the job has not been handed back or cancelled yet.
+bool repairIsOpen(String status) =>
+    status != 'Returned' && status != 'Cancelled';
+
+/// Counts per exact status, including zeroes for every known status.
+Map<String, int> repairStatusCounts(Iterable<Map<String, dynamic>> jobs) {
+  final counts = {for (final status in kRepairStatuses) status: 0};
+  for (final job in jobs) {
+    final status = '${job['status'] ?? ''}'.trim();
+    if (status.isEmpty) continue;
+    counts[status] = (counts[status] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/// What a job is charged: the final cost once agreed, otherwise the estimate.
+double repairChargedAmount(Map<String, dynamic> job) {
+  final finalCost = job['final_cost'];
+  if (finalCost != null) return _repairAmount(finalCost);
+  return _repairAmount(job['estimated_cost']);
+}
+
+/// Money still owed on a job (never below zero).
+double repairOutstanding(Map<String, dynamic> job) {
+  final left = repairChargedAmount(job) - _repairAmount(job['money_received']);
+  return left > 0 ? left : 0;
+}
+
+/// How a job's payment reads in lists and details.
+String repairPaymentState(Map<String, dynamic> job) {
+  final charged = repairChargedAmount(job);
+  final received = _repairAmount(job['money_received']);
+  if (charged <= 0 && received <= 0) return 'No charge';
+  if (received <= 0) return 'Unpaid';
+  if (received + 0.005 >= charged) return 'Paid';
+  return 'Part paid';
+}
+
+/// Totals across a set of jobs: estimates, agreed charges, money received
+/// and what is still outstanding.
+({double estimated, double finalCost, double received, double outstanding})
+    repairMoneySummary(Iterable<Map<String, dynamic>> jobs) {
+  var estimated = 0.0;
+  var finalCost = 0.0;
+  var received = 0.0;
+  var outstanding = 0.0;
+  for (final job in jobs) {
+    estimated += _repairAmount(job['estimated_cost']);
+    finalCost += _repairAmount(job['final_cost']);
+    received += _repairAmount(job['money_received']);
+    outstanding += repairOutstanding(job);
+  }
+  return (
+    estimated: estimated,
+    finalCost: finalCost,
+    received: received,
+    outstanding: outstanding,
+  );
+}
+
+/// "5000" for whole amounts, "5000.5" for the rest, '' for nothing.
+String repairAmountText(Object? raw) {
+  final value = raw == null ? null : double.tryParse('$raw');
+  if (value == null) return '';
+  return value == value.roundToDouble() ? value.toInt().toString() : '$value';
+}
+
 /// Repairs: every member can view and update them (see 0005_repairs.sql).
 final repairsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
   final rows = await withLoadTimeout(
@@ -1708,7 +1791,7 @@ final repairsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
           'delivered_by, accessories_received, condition_on_arrival, '
           'estimated_cost, final_cost, money_received, money_received_by, '
           'created_at, customer_id, customers(name), '
-          'repair_items(id, equipment_type, name_model, serial_number, quantity), '
+          'repair_items(id, equipment_type, name_model, serial_number, quantity, notes), '
           'profiles:actor_id(display_name, username)',
         )
         .order('id', ascending: false),
@@ -1727,17 +1810,56 @@ final openRepairsCountProvider = Provider<int>((ref) {
   return jobs.where((row) => repairIsOpen('${row['status']}')).length;
 });
 
-bool repairIsOpen(String status) =>
-    status != 'Returned' && status != 'Cancelled';
-
-/// Adds a repair: the customer (created if new), the job and its items.
+/// Adds a repair with every detail: the customer (created if new), the
+/// job, its items (type, model, serial, quantity, notes) and the return
+/// or money details typed so far. Uses the full RPC when the database has
+/// it (0038) and falls back to create_repair + updateRepair otherwise.
 Future<int> createRepair({
   required String customerName,
   String? contact,
   required String receivedAt,
   String? problem,
   required List<Map<String, dynamic>> items,
+  String? deliveredBy,
+  String? accessories,
+  String? condition,
+  double? estimatedCost,
+  double? finalCost,
+  String? repairNotes,
+  String status = 'Received',
+  String? returnedAt,
+  String? collectedBy,
+  String? returnNotes,
+  double? moneyReceived,
+  String? receivedBy,
 }) async {
+  final job = <String, dynamic>{
+    'customer_name': customerName,
+    'contact': contact ?? '',
+    'received_at': receivedAt,
+    'delivered_by': deliveredBy ?? '',
+    'problem': problem ?? '',
+    'accessories': accessories ?? '',
+    'condition': condition ?? '',
+    'estimated_cost': estimatedCost,
+    'final_cost': finalCost,
+    'repair_notes': repairNotes ?? '',
+    'status': status,
+    'returned_at': returnedAt ?? '',
+    'collected_by': collectedBy ?? '',
+    'return_notes': returnNotes ?? '',
+    'money_received': moneyReceived,
+    'money_received_by': receivedBy ?? '',
+  };
+  try {
+    final id = await _db.rpc(
+      'create_repair_full',
+      params: {'p_job': job, 'p_items': items},
+    );
+    return id as int;
+  } on PostgrestException catch (error) {
+    if (error.code != 'PGRST202' && error.code != '42883') rethrow;
+  }
   final id = await _db.rpc(
     'create_repair',
     params: {
@@ -1747,17 +1869,39 @@ Future<int> createRepair({
       if (problem != null && problem.isNotEmpty) 'p_problem': problem,
       'p_items': items,
     },
+  ) as int;
+  await updateRepair(
+    id: id,
+    customerName: customerName,
+    contact: contact,
+    receivedAt: receivedAt,
+    problem: problem,
+    deliveredBy: deliveredBy,
+    accessories: accessories,
+    condition: condition,
+    estimatedCost: estimatedCost,
+    finalCost: finalCost,
+    repairNotes: repairNotes,
+    status: status,
+    returnedAt: returnedAt,
+    collectedBy: collectedBy,
+    returnNotes: returnNotes,
+    moneyReceived: moneyReceived,
+    receivedBy: receivedBy,
+    items: items,
   );
-  return id as int;
+  return id;
 }
 
-/// Marks a repair as fixed and handed back — with the money that came
-/// over the counter at that moment and whoever took it.
+/// Marks a repair as fixed and handed back - with the money that came
+/// over the counter at that moment, whoever took it, the repair notes and
+/// the return notes.
 Future<void> repairSentBack({
   required int id,
   required String returnedAt,
   String? collectedBy,
   String? notes,
+  String? returnNotes,
   double? moneyReceived,
   String? receivedBy,
 }) async {
@@ -1766,12 +1910,16 @@ Future<void> repairSentBack({
       .update({
         'status': 'Returned',
         'returned_at': returnedAt,
-        if (collectedBy != null && collectedBy.isNotEmpty)
-          'collected_by': collectedBy,
-        if (notes != null && notes.isNotEmpty) 'repair_notes': notes,
+        if (collectedBy != null && collectedBy.trim().isNotEmpty)
+          'collected_by': collectedBy.trim(),
+        if (notes != null)
+          'repair_notes': notes.trim().isEmpty ? null : notes.trim(),
+        if (returnNotes != null)
+          'return_notes': returnNotes.trim().isEmpty ? null : returnNotes.trim(),
         'money_received': ?moneyReceived,
-        if (receivedBy != null && receivedBy.isNotEmpty)
-          'money_received_by': receivedBy,
+        if (receivedBy != null)
+          'money_received_by':
+              receivedBy.trim().isEmpty ? null : receivedBy.trim(),
       })
       .eq('id', id);
 }
@@ -1791,7 +1939,9 @@ String repairMoneyText(Map<String, dynamic> job) {
 
 /// Edits a repair job and reconciles its item list: lines carrying an id
 /// are updated in place, new lines are inserted, lines left out of the
-/// list are deleted. Only this job's own rows are touched.
+/// list are deleted. Only this job's own rows are touched. Every field of
+/// the job (including status, return details, money and item quantity /
+/// notes) is written so any member can correct anything.
 Future<void> updateRepair({
   required int id,
   required String customerName,
@@ -1827,7 +1977,7 @@ Future<void> updateRepair({
         'customer_id': customerId,
         'customer_contact': nullable(contact ?? ''),
         'received_at': receivedAt,
-        'problem_description': problem?.trim() ?? '',
+        'problem_description': (problem ?? '').trim(),
         'delivered_by': nullable(deliveredBy ?? ''),
         'accessories_received': nullable(accessories ?? ''),
         'condition_on_arrival': nullable(condition ?? ''),
@@ -1835,25 +1985,27 @@ Future<void> updateRepair({
         'final_cost': finalCost,
         'repair_notes': nullable(repairNotes ?? ''),
         'status': status,
-        // the return details belong to a returned job only
-        if (status == 'Returned') ...{
-          'returned_at': nullable(returnedAt ?? ''),
-          'collected_by': nullable(collectedBy ?? ''),
-          'return_notes': nullable(returnNotes ?? ''),
-          'money_received': moneyReceived,
-          'money_received_by': nullable(receivedBy ?? ''),
-        },
+        'returned_at': nullable(returnedAt ?? ''),
+        'collected_by': nullable(collectedBy ?? ''),
+        'return_notes': nullable(returnNotes ?? ''),
+        'money_received': moneyReceived,
+        'money_received_by': nullable(receivedBy ?? ''),
       })
       .eq('id', id);
 
   final keep = <int>{};
   for (final item in items) {
     final serial = '${item['serial'] ?? ''}'.trim();
+    final rawQuantity = item['quantity'];
+    final quantity = rawQuantity is int
+        ? rawQuantity
+        : int.tryParse('${rawQuantity ?? ''}'.trim()) ?? 1;
     final row = {
       'equipment_type': '${item['type'] ?? 'machine'}',
       'name_model': '${item['model'] ?? ''}',
       'serial_number': serial.isEmpty ? null : serial,
-      'quantity': 1,
+      'quantity': quantity,
+      'notes': nullable('${item['notes'] ?? ''}'),
     };
     final itemId = item['id'];
     if (itemId is int) {
