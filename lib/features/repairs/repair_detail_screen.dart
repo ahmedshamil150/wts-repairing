@@ -57,6 +57,7 @@ class RepairDetailScreen extends ConsumerWidget {
     try {
       await deleteRepair(current['id'] as int);
       ref.invalidate(repairsProvider);
+      ref.invalidate(flagsProvider);
       if (!context.mounted) return;
       navigator.pop();
       messenger.showSnackBar(SnackBar(

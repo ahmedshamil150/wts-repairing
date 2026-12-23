@@ -151,17 +151,7 @@ class _RepairFormScreenState extends ConsumerState<RepairFormScreen>
   }
 
   Future<void> _addStockItem() async {
-    final stock = ref.read(allItemsProvider).maybeWhen(
-          data: (rows) => withoutMissing(
-            rows,
-            ref.read(missingItemKeysProvider).maybeWhen(
-                  data: (keys) => keys,
-                  orElse: () => const <String>{},
-                ),
-          ),
-          orElse: () => const <InventoryItem>[],
-        );
-    final picked = await showPickItem(context, items: stock);
+    final picked = await showStockSearchPicker(context);
     if (picked == null || !mounted) return;
     final type = picked.kind == 'part' ? 'other' : picked.kind;
     setState(() {
@@ -316,6 +306,7 @@ class _RepairFormScreenState extends ConsumerState<RepairFormScreen>
     try {
       await deleteRepair(job['id'] as int);
       ref.invalidate(repairsProvider);
+      ref.invalidate(flagsProvider);
       if (!mounted) return;
       navigator.popUntil((route) => route.isFirst);
       messenger.showSnackBar(
@@ -332,16 +323,6 @@ class _RepairFormScreenState extends ConsumerState<RepairFormScreen>
     final customerNames = ref.watch(customersProvider).maybeWhen(
           data: (rows) => rows.map((r) => r['name'].toString()).toList(),
           orElse: () => const <String>[],
-        );
-    final stock = ref.watch(allItemsProvider).maybeWhen(
-          data: (rows) => withoutMissing(
-            rows,
-            ref.watch(missingItemKeysProvider).maybeWhen(
-                  data: (keys) => keys,
-                  orElse: () => const <String>{},
-                ),
-          ),
-          orElse: () => const <InventoryItem>[],
         );
     final profile = ref.watch(profileProvider).maybeWhen(
           data: (row) => row,
@@ -380,7 +361,7 @@ class _RepairFormScreenState extends ConsumerState<RepairFormScreen>
         children: [
           _customerTab(context, customerNames, enteredBy),
           _problemTab(context),
-          _itemsTab(context, stock),
+          _itemsTab(context),
           _moneyTab(context),
           _returnTab(context),
         ],
@@ -524,7 +505,7 @@ class _RepairFormScreenState extends ConsumerState<RepairFormScreen>
     );
   }
 
-  Widget _itemsTab(BuildContext context, List<InventoryItem> stock) {
+  Widget _itemsTab(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),

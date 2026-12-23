@@ -1,24 +1,13 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <!-- The base href is replaced by the --base-href value during build. -->
   <base href="/">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="WTS ultrasound repair jobs.">
+  <meta name="theme-color" content="#1668A8">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -29,18 +18,73 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>repair_management</title>
+  <title>WTS Repairs</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #f5f8fb;
+      overflow: hidden;
+    }
+    #wts-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: #f5f8fb;
+      color: #1c2733;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial,
+        sans-serif;
+    }
+    #wts-splash img {
+      width: 76px;
+      height: 76px;
+      border-radius: 16px;
+    }
+    #wts-splash .brand {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: #1668a8;
+    }
+    #wts-splash .title {
+      font-size: 22px;
+      font-weight: 800;
+    }
+    #wts-splash .spinner {
+      width: 26px;
+      height: 26px;
+      margin-top: 8px;
+      border: 3px solid #d6e7f5;
+      border-top-color: #1668a8;
+      border-radius: 50%;
+      animation: wts-spin 0.8s linear infinite;
+    }
+    @keyframes wts-spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <div id="wts-splash" role="status" aria-label="Loading WTS Repairs">
+    <img src="icons/Icon-192.png" alt="">
+    <div class="brand">WISE TECH</div>
+    <div class="title">WTS Repairs</div>
+    <div class="spinner"></div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('wts-splash');
+      if (splash) splash.remove();
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -68,12 +68,14 @@ ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
         labelMedium: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
         labelSmall: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
       ).apply(
+        fontFamily: 'Roboto',
         bodyColor: isDark ? darkOnSurface : lightOnSurface,
         displayColor: isDark ? darkOnSurface : lightOnSurface,
       );
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Roboto',
     colorScheme: scheme,
     brightness: brightness,
     textTheme: textTheme,
@@ -86,6 +88,7 @@ ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
+        fontFamily: 'Roboto',
         color: isDark ? darkOnSurface : lightOnSurface,
         fontSize: 18,
         fontWeight: FontWeight.w700,

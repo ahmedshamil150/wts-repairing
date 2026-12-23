@@ -46,12 +46,17 @@ maintenance scripts - it is git-ignored.
 After a code change, rebuild the committed web bundle before pushing:
 
 ```powershell
-flutter build web --release --no-wasm-dry-run
+flutter build web --release --no-pub --no-wasm-dry-run
 Remove-Item web-dist -Recurse -Force
 Copy-Item build\web web-dist -Recurse
-Remove-Item web-dist\flutter_service_worker.js -Force
 git add -A; git commit -m "Update web build"; git push
 ```
+
+The build's `flutter_service_worker.js` is a self-unregistering cleanup
+worker. Keep it in `web-dist` so browsers that still have an old Flutter
+service worker replace it with this one and load the fresh bundle.
+`web/flutter_bootstrap.js` also loads CanvasKit from the bundled
+`canvaskit/` folder instead of Google's CDN.
 
 The shared database schema and RPCs live in the inventory repository
 (`wisetech-system`) under `supabase/migrations/`.

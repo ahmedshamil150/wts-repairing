@@ -101,7 +101,7 @@ final productsProvider = FutureProvider<List<Map<String, dynamic>>>((
 ) async {
   return await _db
       .from('catalog_products')
-      .select('id, name_model, category, probe_type, brand_id, brands(name)')
+      .select('id, name_model, category')
       .order('name_model');
 });
 
@@ -110,7 +110,7 @@ final customersProvider = FutureProvider<List<Map<String, dynamic>>>((
 ) async {
   return await _db
       .from('customers')
-      .select('id, name, phone, city, address, customer_type, notes')
+      .select('id, name')
       .order('name');
 });
 
@@ -1279,16 +1279,15 @@ Future<void> _updateSend(
 // ---------------------------------------------------------------------------
 
 final flagsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  // flags pass 2,500 rows: a plain select silently stops at 1,000, which
-  // would hide every older Missing / room flag as new ones arrive
+  // This app only shows flags on repair jobs. Filtering at the database
+  // keeps the thousands of inventory item/movement flags out of the web
+  // payload and out of the startup path.
   final rows = await withLoadTimeout(
     fetchAllPages(
       () => _db
           .from('flags')
-          .select(
-            'id, item_kind, item_id, movement_id, repair_id, group_ref, '
-            'color, note, created_by, created_at',
-          )
+          .select('id, repair_id, color, note, created_by, created_at')
+          .not('repair_id', 'is', null)
           .order('id', ascending: false),
     ),
   );
@@ -2009,7 +2008,11 @@ Future<void> updateRepair({
     };
     final itemId = item['id'];
     if (itemId is int) {
-      await _db.from('repair_items').update(row).eq('id', itemId);
+      await _db
+          .from('repair_items')
+          .update(row)
+          .eq('id', itemId)
+          .eq('repair_job_id', id);
       keep.add(itemId);
     } else {
       final inserted = await _db
@@ -2032,8 +2035,9 @@ Future<void> updateRepair({
   }
 }
 
-/// Removes a repair job and its items — only this job's own rows.
+/// Removes a repair job and its items and flags — only this job's own rows.
 Future<void> deleteRepair(int id) async {
+  await _db.from('flags').delete().eq('repair_id', id);
   await _db.from('repair_items').delete().eq('repair_job_id', id);
   await _db.from('repair_jobs').delete().eq('id', id);
 }
@@ -2495,9 +2499,14 @@ Future<List<InventoryItem>> searchStockByText(
     String codeField,
     String nameField,
   ) {
+    // Machines have no assigned_machine_id column; only kit items do.
+    final fields = table == 'machines'
+        ? 'id, serial_number, status, current_location, acquisition_date, '
+              'batch_id, vendor_id, purchase_price, batches(code)'
+        : _stockSelect;
     return _db
         .from(table)
-        .select('$_stockSelect, $codeField, $nameField')
+        .select('$fields, $codeField, $nameField')
         .or(
           '$codeField.ilike.$tight,'
           '$codeField.ilike.$loose,'

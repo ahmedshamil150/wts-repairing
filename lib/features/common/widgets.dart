@@ -601,15 +601,20 @@ class _PickyFieldState extends State<PickyField> {
             padding: const EdgeInsets.only(top: 4),
             child: AppCard(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 240),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final option in matches)
-                        InkWell(
+              child: Builder(
+                builder: (context) {
+                  // Build only the visible rows: a broad query can match
+                  // hundreds of models, and creating every tile at once
+                  // makes typing feel slow on the web.
+                  final shown =
+                      matches.length > 80 ? matches.sublist(0, 80) : matches;
+                  return SizedBox(
+                    height: (shown.length * 42.0).clamp(42.0, 240.0),
+                    child: ListView.builder(
+                      itemCount: shown.length,
+                      itemBuilder: (context, index) {
+                        final option = shown[index];
+                        return InkWell(
                           onTap: () => _select(option),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -627,10 +632,11 @@ class _PickyFieldState extends State<PickyField> {
                               ],
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
+                        );
+                      },
+                    ),
+                  );
+                },
               ),
             ),
           ),

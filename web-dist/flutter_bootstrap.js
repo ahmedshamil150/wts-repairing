@@ -35,8 +35,28 @@ if (!window._flutter) {
 }
 _flutter.buildConfig = {"engineRevision":"59aa584fdf100e6c78c785d8a5b565d1de4b48ab","builds":[{"compileTarget":"dart2js","renderer":"canvaskit","mainJsPath":"main.dart.js"}]};
 
-_flutter.loader.load({
-  serviceWorkerSettings: {
-    serviceWorkerVersion: "157405093" /* Flutter's service worker is deprecated and will be removed in a future Flutter release. */
-  }
-});
+
+(async function () {
+  // Older builds registered Flutter's generated service worker with a
+  // cache-first strategy. Remove any leftover registration/cache so a
+  // returning visitor cannot stay stuck on an old main.dart.js bundle.
+  try {
+    if ('serviceWorker' in navigator) {
+      var registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map(function (r) { return r.unregister(); }));
+    }
+    if (window.caches) {
+      var keys = await caches.keys();
+      await Promise.all(keys.map(function (key) { return caches.delete(key); }));
+    }
+  } catch (_) {}
+
+  // CanvasKit is shipped inside /canvaskit by the build. Loading it from
+  // our own origin avoids the long (and sometimes blocked) download from
+  // Google's CDN before the first screen can appear.
+  _flutter.loader.load({
+    config: {
+      canvasKitBaseUrl: 'canvaskit/',
+    },
+  });
+})();

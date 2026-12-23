@@ -344,6 +344,207 @@ Widget _resultList(
   );
 }
 
+/// Lightweight stock picker for the repair form.
+///
+/// The old picker loaded every current item, every old-stock item and all
+/// movements into memory before it could be used - tens of thousands of
+/// rows. This one searches the database as the member types (only when the
+/// sheet is open) and keeps each query to a small, indexed limit.
+Future<InventoryItem?> showStockSearchPicker(BuildContext context) {
+  return showAppSheet<InventoryItem>(
+    context: context,
+    title: 'Pick from stock',
+    heightFraction: 0.8,
+    builder: (sheetContext) {
+      final screen = MediaQuery.sizeOf(sheetContext).height;
+      final inset = MediaQuery.of(sheetContext).viewInsets.bottom;
+      final height = (screen * 0.66 - inset).clamp(280.0, 560.0);
+      return Padding(
+        padding: EdgeInsets.only(bottom: inset),
+        child: SizedBox(
+          height: height,
+          child: const _StockSearchSheet(),
+        ),
+      );
+    },
+  );
+}
+
+class _StockSearchSheet extends StatefulWidget {
+  const _StockSearchSheet();
+
+  @override
+  State<_StockSearchSheet> createState() => _StockSearchSheetState();
+}
+
+class _StockSearchSheetState extends State<_StockSearchSheet> {
+  final _controller = TextEditingController();
+  final Map<String, List<InventoryItem>> _cache = {};
+  String _query = '';
+  List<InventoryItem> _results = const [];
+  bool _loading = false;
+  String? _error;
+  int _requestId = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search(String raw) async {
+    final q = raw.trim();
+    final id = ++_requestId;
+    if (q.length < 2) {
+      setState(() {
+        _query = q;
+        _results = const [];
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+    final key = q.toLowerCase();
+    final cached = _cache[key];
+    if (cached != null) {
+      setState(() {
+        _query = q;
+        _results = cached;
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+    setState(() {
+      _query = q;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await searchStockByText(q);
+      final visible = [
+        for (final row in rows)
+          if (row.status != 'Missing') row,
+      ];
+      _cache[key] = visible;
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _results = visible;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _loading = false;
+        _error = errorMessage(error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget body;
+    if (_query.trim().length < 2) {
+      body = const EmptyState(
+        icon: Icons.search,
+        message: 'Type at least 2 characters to search stock by code, '
+            'model or serial number.',
+      );
+    } else if (_loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (_error != null) {
+      body = EmptyState(
+        icon: Icons.error_outline,
+        message: _error!,
+        onRetry: () => _search(_controller.text),
+      );
+    } else if (_results.isEmpty) {
+      body = EmptyState(
+        icon: Icons.search_off,
+        message: 'No stock item matches "$_query".',
+      );
+    } else {
+      body = ListView.separated(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        itemCount: _results.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (context, index) {
+          final item = _results[index];
+          final serial = (item.serial ?? '').trim();
+          final details = [
+            if (serial.isNotEmpty) 'SN $serial',
+            item.status,
+            item.location,
+          ].where((part) => part.trim().isNotEmpty).join(' - ');
+          return ListTile(
+            dense: true,
+            leading: Text(
+              item.kindLabel,
+              style: TextStyle(fontSize: 12, color: scheme.outline),
+            ),
+            title: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    '${item.code}  ${item.name}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+                if (item.batch == 'BATCH-OLD') ...[
+                  const SizedBox(width: 6),
+                  const _OldDataBadge(),
+                ],
+              ],
+            ),
+            subtitle: Text(
+              details,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => Navigator.pop(context, item),
+          );
+        },
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Choose from stock',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: SearchField(
+            controller: _controller,
+            hint: 'Search stock by code, model or serial number',
+            onChanged: _search,
+          ),
+        ),
+        Expanded(child: body),
+      ],
+    );
+  }
+}
+
 Widget _emptyResult(String query, bool canAdd, VoidCallback onAdd) {
   final trimmed = query.trim();
   return EmptyState(

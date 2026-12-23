@@ -35,7 +35,7 @@ Future<void> main() async {
     );
   } on Object catch (e, st) {
     initError = '$e';
-    print('Supabase init error: $e\n$st');
+    debugPrint('Supabase init error: $e\n$st');
   }
 
   runApp(
